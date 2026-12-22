@@ -1,0 +1,1001 @@
+<!doctype html><html lang="en"><head><meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Hex Wargame Demo</title>
+<meta name="claude:search" content="A hotseat or versus-computer science fiction miniatures wargame on a hex grid. Players move squads, shoot, charge and fight with Marines against Orks on a green table with a blocky 1990s interface.">
+<style>
+:root{--face:#c3c7cb;--ink:#000;--paper:#fff;--light:#fff;--dark:#555;--bar:#10247a;box-sizing:border-box;padding:env(safe-area-inset-top,0) 0 env(safe-area-inset-bottom,0)}
+@media(prefers-color-scheme:dark){:root:not([data-theme=light]){color-scheme:dark;--face:#3a3d44;--ink:#eee;--paper:#1c1e22;--light:#777;--dark:#111}}
+:root[data-theme=dark]{color-scheme:dark;--face:#3a3d44;--ink:#eee;--paper:#1c1e22;--light:#777;--dark:#111}
+body{margin:0;background:var(--face);color:var(--ink);font:14px Tahoma,Verdana,sans-serif}
+h1{margin:0;padding:4px 8px;background:var(--bar);color:#fff;font-size:15px}
+main{display:flex;flex-wrap:wrap;gap:8px;padding:8px}
+.bevel{border:3px solid;border-color:var(--dark) var(--light) var(--light) var(--dark);background:var(--paper)}
+.board{flex:3 1 420px;overflow:auto}canvas{width:100%;display:block;image-rendering:pixelated}#table{min-width:560px;border:8px solid #6b4424;}#table{width:calc(100% - 16px)}#dice{max-width:490px;background:#4a2f1a}
+aside{flex:1 1 240px}aside>div{padding:6px;margin-bottom:8px;white-space:pre-wrap}#log{height:320px;overflow:auto}
+button{font:inherit;color:var(--ink);background:var(--face);border:3px solid;border-color:var(--light) var(--dark) var(--dark) var(--light);padding:6px 10px;margin:0 4px 6px 0}
+select{font:inherit;color:var(--ink);background:var(--paper);padding:6px;margin-bottom:6px}dialog{width:min(640px,92vw);max-height:85vh;overflow:auto;color:var(--ink);padding:10px}h2{font-size:15px}.scroll{overflow-x:auto}td,th{border:1px solid var(--dark);padding:2px 6px}#close-rules{position:sticky;top:0;float:right}button:active{border-color:var(--dark) var(--light) var(--light) var(--dark)}button:disabled{opacity:.5}
+</style></head><body>
+<h1 id="status"></h1><main><div class="board bevel"><canvas id="table" width="696" height="584"></canvas><canvas id="dice" width="490" height="0"></canvas></div>
+<aside><button id="next"></button><button id="confirm">Confirm move</button><button id="undo">Undo</button><button id="run">Run</button><button id="turn">Turn walker</button><button id="waaagh">Waaagh!</button><button id="new">New game</button><button id="show-rules">Rules</button><button id="pause">Pause CPU</button>
+<select id="mode" aria-label="Players"><option value="hotseat">Hotseat</option><option value="marines">Marines vs CPU</option><option value="orks">Orks vs CPU</option><option value="watch">CPU vs CPU</option></select>
+<div id="warning" style="color:#e0007a;font-weight:bold"></div><div id="prompt" class="bevel"></div><div id="card" class="bevel"></div><div id="log" class="bevel"></div></aside></main>
+<dialog id="rules" class="bevel"><button id="close-rules">Close</button><h2>Turns</h2><ul><li>One hex is 2". Each hex holds one model.</li><li>A D6 roll-off decides who goes first. Each turn is Movement, Shooting, then Assault.</li><li>Coherency: the unit forms one connected group of adjacent hexes.</li></ul><h2>Movement</h2><ul><li>Up to 3 hexes, moved model by model. Woods and ruins cost 2 per hex.</li><li>No moving through or next to enemies. A model touching an enemy cannot move.</li><li>Run: add D3 hexes, rolled once per unit per turn. No shooting or charging after running.</li></ul><h2>Shooting</h2><ul><li>A unit fires once at one enemy unit, not while either is in close combat. Falling back units cannot fire.</li><li>Each model needs range and sight. Woods, ruins and walkers block sight through, not into.</li><li>Hit on 7 minus BS. Wound on 4+ if S equals rank-and-file T, one step per point of difference (2+ to 6+). No wound if T is 4 or more above S.</li><li>One save, the better of armour or cover. AP equal to or below the armour value ignores it. Woods 5+, ruins 4+, if at least half the unit is in cover.</li><li>Only visible models in range can be removed. Leftover wounds are lost.</li><li>Wounded models go first, then rank and file, keeping coherency where possible, farthest first. Leaders and heavy weapons go last and use their own armour.</li><li>Rapid Fire: 2 shots up to half range, else 1. Heavy: no firing after moving (includes the autocannon).</li></ul><h2>Assault</h2><ul><li>Charge 3 hexes, moved automatically. One model must reach contact; those that cannot follow in coherency stay.</li><li>No charge after running or firing Rapid Fire or Heavy weapons, or while falling back.</li><li>Fights resolve when the turn ends, once per unit. Models in contact, or next to a friend in contact, strike in Initiative order.</li><li>Hit on 3+ against lower WS, 5+ against more than double, otherwise 4+.</li><li>The side causing fewer wounds tests Leadership minus the difference. Walkers never test.</li><li>On a failure both roll D6 + Initiative. Winner equals or beats: unit destroyed. Otherwise it falls back.</li></ul><h2>Morale</h2><ul><li>After Shooting, a unit that lost 25% or more this turn tests Leadership or falls back.</li><li>Fall back: half of 2D6 hexes (rounded up) toward its own edge. Models forced past the edge are removed.</li><li>At its turn start a unit at half strength or better tests to regroup, else it falls back again.</li></ul><h2>Walkers</h2><ul><li>Turn freely in your Movement phase. Front half shots hit front armour, rear flanks side, directly behind rear.</li><li>Roll D6 + S against armour. Equal glances, higher penetrates; each removes 1 Hull Point.</li><li>Penetrating D6: 1–3 shaken (no shooting until its turn ends), 4 immobilised, 5 weapon destroyed, 6 destroyed.</li><li>Claws are S8, ignore armour saves. Close combat hits front armour.</li></ul><h2>Orks</h2><ul><li>Mob: Leadership is model count if higher. 11 or more pass all tests.</li><li>Waaagh!: once per game in the Assault phase, all charges that turn gain D3 hexes.</li><li>Choppas (Warboss and choppa mob): enemy close combat saves are never better than 4+.</li></ul><h2>Profiles</h2><div class="scroll"><table><tr><th>Model</th><th>WS</th><th>BS</th><th>S</th><th>T</th><th>W</th><th>I</th><th>A</th><th>Ld</th><th>Save</th></tr><tr><td>Marine</td><td>4</td><td>4</td><td>4</td><td>4</td><td>1</td><td>4</td><td>1</td><td>7</td><td>3+</td></tr><tr><td>Sergeant</td><td>4</td><td>4</td><td>4</td><td>4</td><td>1</td><td>4</td><td>2</td><td>8</td><td>3+</td></tr><tr><td>Captain</td><td>5</td><td>5</td><td>4</td><td>4</td><td>3</td><td>5</td><td>3</td><td>10</td><td>2+</td></tr><tr><td>Boy</td><td>4</td><td>2</td><td>3</td><td>4</td><td>1</td><td>2</td><td>2</td><td>7</td><td>6+</td></tr><tr><td>Nob</td><td>4</td><td>2</td><td>4</td><td>4</td><td>2</td><td>3</td><td>3</td><td>7</td><td>4+</td></tr><tr><td>Warboss</td><td>5</td><td>2</td><td>5</td><td>5</td><td>3</td><td>4</td><td>4</td><td>9</td><td>4+</td></tr></table></div><div class="scroll"><table><tr><th>Walker</th><th>WS</th><th>BS</th><th>S</th><th>I</th><th>A</th><th>Armour F/S/R</th><th>Hull</th></tr><tr><td>Marine</td><td>4</td><td>4</td><td>8</td><td>4</td><td>2</td><td>11/11/10</td><td>3</td></tr><tr><td>Ork</td><td>3</td><td>2</td><td>8</td><td>2</td><td>3</td><td>11/11/10</td><td>3</td></tr></table></div><h2>Weapons</h2><div class="scroll"><table><tr><th>Weapon</th><th>Range (hexes)</th><th>S</th><th>AP</th><th>Type</th></tr><tr><td>Bolter</td><td>12</td><td>4</td><td>5</td><td>Rapid Fire</td></tr><tr><td>Missile launcher</td><td>24</td><td>8</td><td>3</td><td>Heavy 1</td></tr><tr><td>Autocannon</td><td>24</td><td>7</td><td>4</td><td>Heavy 2</td></tr><tr><td>Slugga</td><td>6</td><td>4</td><td>6</td><td>Pistol 1</td></tr><tr><td>Shoota</td><td>9</td><td>4</td><td>6</td><td>Assault 2</td></tr><tr><td>Rokkit</td><td>12</td><td>8</td><td>3</td><td>Assault 1</td></tr><tr><td>Big shoota</td><td>18</td><td>5</td><td>5</td><td>Assault 3</td></tr></table></div><h2>Three Markers</h2><ul><li>Hold a marker with more infantry on or next to it. Walkers do not count.</li><li>After 6 turns each, most markers wins. If even, most enemy units destroyed wins, else draw.</li><li>Wiping out the enemy wins at once.</li></ul></dialog>
+<script>
+const HexRules = (() => {
+  const BOARD_SIZE = 24;
+  const DIFFICULT_TERRAIN_COST = 2;
+  const COVER_SAVE_BY_TERRAIN = { woods: 5, ruins: 4 };
+
+  const hexKey = ({ column, row }) => `${column},${row}`;
+  const sameHex = (first, second) => first.column === second.column && first.row === second.row;
+  const isOnBoard = ({ column, row }) =>
+    column >= 0 && row >= 0 && column < BOARD_SIZE && row < BOARD_SIZE;
+
+  const toAxial = ({ column, row }) => ({ q: column - (row - (row & 1)) / 2, r: row });
+  const toOffset = ({ q, r }) => ({ column: q + (r - (r & 1)) / 2, row: r });
+
+  function distance(first, second) {
+    const a = toAxial(first);
+    const b = toAxial(second);
+    const dq = a.q - b.q;
+    const dr = a.r - b.r;
+    return (Math.abs(dq) + Math.abs(dr) + Math.abs(dq + dr)) / 2;
+  }
+
+  function neighbours(hex) {
+    const { q, r } = toAxial(hex);
+    return [[1, 0], [0, 1], [-1, 1], [-1, 0], [0, -1], [1, -1]]
+      .map(([dq, dr]) => toOffset({ q: q + dq, r: r + dr }))
+      .filter(isOnBoard);
+  }
+
+  function roundAxial(q, r) {
+    const s = -q - r;
+    let roundedQ = Math.round(q);
+    let roundedR = Math.round(r);
+    const roundedS = Math.round(s);
+    const qError = Math.abs(roundedQ - q);
+    const rError = Math.abs(roundedR - r);
+    const sError = Math.abs(roundedS - s);
+    if (qError > rError && qError > sError) roundedQ = -roundedR - roundedS;
+    else if (rError > sError) roundedR = -roundedQ - roundedS;
+    return toOffset({ q: roundedQ, r: roundedR });
+  }
+
+  function hexesBetween(from, to) {
+    const start = toAxial(from);
+    const end = toAxial(to);
+    const steps = distance(from, to);
+    const tieBreaker = 1e-6;
+    return Array.from({ length: Math.max(steps - 1, 0) }, (_, index) => {
+      const progress = (index + 1) / steps;
+      return roundAxial(
+        start.q + (end.q - start.q) * progress + tieBreaker,
+        start.r + (end.r - start.r) * progress + tieBreaker
+      );
+    });
+  }
+
+  const livingModels = state => state.models.filter(model => model.alive);
+  const modelAt = (state, hex) => state.models.find(model => model.alive && sameHex(model.hex, hex));
+  const findModel = (state, modelId) => state.models.find(model => model.id === modelId);
+  const terrainAt = (state, hex) => state.terrain[hexKey(hex)] ?? 'open';
+  const isDifficult = (state, hex) => terrainAt(state, hex) in COVER_SAVE_BY_TERRAIN;
+  const isTouchingEnemy = (state, hex, side) =>
+    neighbours(hex).some(adjacent => {
+      const occupant = modelAt(state, adjacent);
+      return occupant && occupant.side !== side;
+    });
+
+  function reachableHexes(state, modelId, allowance, { charging = false } = {}) {
+    const mover = findModel(state, modelId);
+    if (isTouchingEnemy(state, mover.hex, mover.side)) return [mover.hex];
+
+    const bestCost = new Map([[hexKey(mover.hex), 0]]);
+    const frontier = [{ hex: mover.hex, cost: 0 }];
+    const destinations = [mover.hex];
+
+    while (frontier.length) {
+      frontier.sort((a, b) => a.cost - b.cost);
+      const current = frontier.shift();
+      for (const next of neighbours(current.hex)) {
+        const cost = current.cost + (isDifficult(state, next) ? DIFFICULT_TERRAIN_COST : 1);
+        const occupant = modelAt(state, next);
+        const blocked = (occupant && occupant.side !== mover.side) ||
+          (!charging && isTouchingEnemy(state, next, mover.side));
+        if (blocked || cost > allowance || cost >= (bestCost.get(hexKey(next)) ?? Infinity)) continue;
+        bestCost.set(hexKey(next), cost);
+        frontier.push({ hex: next, cost });
+        if (!occupant && !destinations.some(hex => sameHex(hex, next))) destinations.push(next);
+      }
+    }
+    return destinations;
+  }
+
+  function isCoherent(hexes) {
+    if (hexes.length < 2) return true;
+    const unvisited = new Map(hexes.map(hex => [hexKey(hex), hex]));
+    const queue = [hexes[0]];
+    unvisited.delete(hexKey(hexes[0]));
+    while (queue.length) {
+      for (const adjacent of neighbours(queue.pop())) {
+        if (unvisited.delete(hexKey(adjacent))) queue.push(adjacent);
+      }
+    }
+    return unvisited.size === 0;
+  }
+
+  function moveUnit(state, unitId, destinationsById, allowance) {
+    const unit = livingModels(state).filter(model => model.unitId === unitId);
+    const reject = reason => ({ legal: false, reason, state });
+
+    if (Object.keys(destinationsById).some(id => !unit.some(model => model.id === id))) {
+      return reject('That model is not in this unit.');
+    }
+    const finalHexes = unit.map(model => destinationsById[model.id] ?? model.hex);
+    if (new Set(finalHexes.map(hexKey)).size !== finalHexes.length) {
+      return reject('Two models cannot share a hex.');
+    }
+    const outOfReach = unit.some((model, index) =>
+      !reachableHexes(state, model.id, allowance).some(hex => sameHex(hex, finalHexes[index])));
+    if (outOfReach) return reject('A model cannot reach that hex.');
+    if (!isCoherent(finalHexes)) return reject('The unit would lose coherency.');
+
+    const models = state.models.map(model =>
+      destinationsById[model.id] ? { ...model, hex: destinationsById[model.id] } : model);
+    return { legal: true, state: { ...state, models } };
+  }
+
+  function hasLineOfSight(state, from, to) {
+    return hexesBetween(from, to).every(hex =>
+      !isDifficult(state, hex) && !modelAt(state, hex)?.isWalker);
+  }
+
+  const coverSave = (state, targetHex) => COVER_SAVE_BY_TERRAIN[terrainAt(state, targetHex)] ?? null;
+
+  const toPoint = hex => {
+    const { q, r } = toAxial(hex);
+    return { x: Math.sqrt(3) * (q + r / 2), y: 1.5 * r };
+  };
+
+  function armourFacing(walker, attackerHex) {
+    const origin = toPoint(walker.hex);
+    const attacker = toPoint(attackerHex);
+    const bearing = Math.atan2(attacker.y - origin.y, attacker.x - origin.x) * 180 / Math.PI;
+    const offset = Math.abs(((bearing - walker.facing * 60) % 360 + 540) % 360 - 180);
+    if (offset <= 90.001) return 'front';
+    return offset <= 150.001 ? 'side' : 'rear';
+  }
+
+  return {
+    BOARD_SIZE, distance, neighbours, hexesBetween, reachableHexes,
+    isCoherent, moveUnit, hasLineOfSight, coverSave, armourFacing,
+  };
+})();
+
+if (typeof module !== 'undefined') module.exports = HexRules;
+</script>
+<script>
+const CombatRules = (() => {
+  const Hex = typeof require !== 'undefined' ? require('./engine.js') : HexRules;
+
+  const profile = (ws, bs, s, t, w, i, a, ld, save) => ({ ws, bs, s, t, w, i, a, ld, save });
+  const PROFILES = {
+    marine: profile(4, 4, 4, 4, 1, 4, 1, 7, 3),
+    sergeant: profile(4, 4, 4, 4, 1, 4, 2, 8, 3),
+    captain: profile(5, 5, 4, 4, 3, 5, 3, 10, 2),
+    boy: profile(4, 2, 3, 4, 1, 2, 2, 7, 6),
+    nob: profile(4, 2, 4, 4, 2, 3, 3, 7, 4),
+    warboss: profile(5, 2, 5, 5, 3, 4, 4, 9, 4),
+    marineWalker: { ...profile(4, 4, 8, 0, 3, 4, 2, 10, 7), armour: { front: 11, side: 11, rear: 10 } },
+    scrapWalker: { ...profile(3, 2, 8, 0, 3, 2, 3, 10, 7), armour: { front: 11, side: 11, rear: 10 } },
+  };
+  const weapon = (range, s, ap, type, shots) => ({ range, s, ap, type, shots });
+  const WEAPONS = {
+    bolter: weapon(12, 4, 5, 'rapid', 1),
+    boltPistol: weapon(6, 4, 5, 'pistol', 1),
+    missileLauncher: weapon(24, 8, 3, 'heavy', 1),
+    autocannon: weapon(24, 7, 4, 'heavy', 2),
+    slugga: weapon(6, 4, 6, 'pistol', 1),
+    shoota: weapon(9, 4, 6, 'assault', 2),
+    rokkit: weapon(12, 8, 3, 'assault', 1),
+    bigShoota: weapon(18, 5, 5, 'assault', 3),
+  };
+
+  const d6 = random => 1 + Math.floor(random() * 6);
+  const living = (state, unitId) => state.models.filter(m => m.alive && m.unitId === unitId);
+  const stats = model => PROFILES[model.profile];
+  const bodyOf = models => models.find(m => !m.isLeader && !m.isSpecial) ?? models[0];
+  const gap = (model, others) => Math.min(...others.map(o => Hex.distance(model.hex, o.hex)));
+  const inCombat = (state, unitId) => living(state, unitId).some(m =>
+    state.models.some(o => o.alive && o.side !== m.side && Hex.distance(m.hex, o.hex) === 1));
+
+  function rollBatch(count, target, random, label, log) {
+    const rolls = Array.from({ length: count }, () => d6(random));
+    const successes = rolls.filter(r => r >= target).length;
+    if (count) log.push(`  ${label} ${target}+: [${rolls.join(' ')}] → ${successes}`);
+    return successes;
+  }
+
+  function leadershipTest(state, unitId, random, log, penalty = 0) {
+    const models = living(state, unitId);
+    const isOrk = models[0].side === 'orks';
+    const { name } = state.units[unitId];
+    if (isOrk && models.length >= 11) {
+      log.push(`${name} passes automatically (mob of ${models.length}).`);
+      return true;
+    }
+    const printed = Math.max(...models.map(m => stats(m).ld));
+    const needed = (isOrk ? Math.max(printed, models.length) : printed) - penalty;
+    const dice = [d6(random), d6(random)];
+    const passed = dice[0] + dice[1] <= needed;
+    log.push(`${name} Leadership ${needed}: [${dice.join(' ')}] → ${passed ? 'passed' : 'failed'}`);
+    return passed;
+  }
+
+  function woundTarget(strength, toughness) {
+    if (toughness - strength >= 4) return 7;
+    return Math.min(6, Math.max(2, 4 + toughness - strength));
+  }
+
+  function nextCasualty(state, unitId, source, eligible) {
+    const models = living(state, unitId);
+    const priority = model => [
+      stats(model).w > model.wounds ? 0 : 1,
+      model.isLeader || model.isSpecial ? 1 : 0,
+      Hex.isCoherent(models.filter(m => m !== model).map(m => m.hex)) ? 0 : 1,
+      -Hex.distance(model.hex, source.hex),
+    ];
+    const compare = (a, b) => {
+      const [first, second] = [priority(a), priority(b)];
+      const index = first.findIndex((value, i) => value !== second[i]);
+      return index < 0 ? 0 : first[index] - second[index];
+    };
+    return models.filter(eligible).sort(compare)[0];
+  }
+
+  function damageWalker(walker, strength, facing, hits, random, log) {
+    const armour = stats(walker).armour[facing];
+    let damage = 0;
+    for (let hit = 0; hit < hits && walker.alive; hit++) {
+      const die = d6(random);
+      const total = die + strength;
+      let outcome = 'no effect';
+      if (total >= armour) {
+        damage++;
+        walker.wounds--;
+        outcome = 'glancing';
+        if (total > armour) {
+          const result = d6(random);
+          if (result <= 3) walker.shaken = true;
+          if (result === 4) walker.immobilised = true;
+          if (result === 5) walker.disarmed = true;
+          if (result === 6) walker.wounds = 0;
+          outcome = `penetrating, damage [${result}] ${['shaken', 'shaken', 'shaken', 'immobilised', 'weapon destroyed', 'explodes'][result - 1]}`;
+        }
+        if (walker.wounds <= 0) walker.alive = false;
+      }
+      log.push(`  ${facing} armour ${armour}: [${die}]+${strength} = ${total}, ${outcome}`);
+    }
+    return damage;
+  }
+
+  function resolveAttacks(state, { attack, count, toHit, source, targetId, isMelee, eligible = () => true }, random, log) {
+    const models = living(state, targetId);
+    if (!models.length) return 0;
+    const hits = rollBatch(count, toHit, random, 'Hit', log);
+    if (models[0].isWalker) {
+      const facing = isMelee ? 'front' : Hex.armourFacing(models[0], source.hex);
+      return damageWalker(models[0], attack.s, facing, hits, random, log);
+    }
+    const body = bodyOf(models);
+    const wounds = rollBatch(hits, woundTarget(attack.s, stats(body).t), random, 'Wound', log);
+    const covered = models.filter(m => Hex.coverSave(state, m.hex));
+    const cover = !isMelee && covered.length * 2 >= models.length ? Hex.coverSave(state, covered[0].hex) : 7;
+    const saveOf = model => {
+      const armour = isMelee && source.hasChoppa ? Math.max(stats(model).save, 4) : stats(model).save;
+      return Math.min(attack.ap <= armour ? 7 : armour, cover);
+    };
+    const isRankAndFile = model => !model.isLeader && !model.isSpecial;
+    let pool = wounds;
+    let applied = 0;
+    const removed = [];
+    while (pool > 0) {
+      const next = nextCasualty(state, targetId, source, eligible);
+      if (!next) break;
+      const save = saveOf(next);
+      const sharing = isRankAndFile(next)
+        ? living(state, targetId).filter(m => eligible(m) && isRankAndFile(m) && saveOf(m) === save)
+        : [next];
+      const batch = Math.min(pool, sharing.reduce((total, m) => total + m.wounds, 0));
+      pool -= batch;
+      const saved = save <= 6 ? rollBatch(batch, save, random, `Save (${next.profile})`, log) : 0;
+      if (save > 6) log.push(`  No save for ${batch} wound(s) on ${next.profile}.`);
+      for (let failed = saved; failed < batch; failed++) {
+        const victim = nextCasualty(state, targetId, source, eligible);
+        victim.wounds--;
+        applied++;
+        if (victim.wounds <= 0) {
+          victim.alive = false;
+          removed.push(victim.id);
+        }
+      }
+    }
+    if (pool > 0) log.push(`  ${pool} wound(s) lost: no visible model in range.`);
+    if (removed.length) log.push(`  Removed: ${removed.join(', ')}`);
+    return applied;
+  }
+
+  const groupBy = (items, keyOf) => items.reduce((groups, item) =>
+    groups.set(keyOf(item), [...(groups.get(keyOf(item)) ?? []), item]), new Map()).values();
+
+  const copy = state => structuredClone(state);
+
+  function shoot(previous, unitId, targetId, random = Math.random) {
+    const state = copy(previous);
+    const unit = state.units[unitId];
+    const log = [];
+    if (unit.hasRun || unit.hasShot || unit.fallingBack || inCombat(state, unitId) || inCombat(state, targetId)) {
+      return { state: previous, log: ['That unit cannot fire at that target now.'] };
+    }
+    const volleys = [];
+    for (const shooter of living(state, unitId)) {
+      const gun = WEAPONS[shooter.weapon];
+      if (!gun || shooter.disarmed || shooter.shaken || (gun.type === 'heavy' && unit.hasMoved)) continue;
+      const visible = living(state, targetId).filter(t => Hex.hasLineOfSight(state, shooter.hex, t.hex));
+      if (!visible.length || gap(shooter, visible) > gun.range) continue;
+      const shots = gun.type === 'rapid' && gap(shooter, visible) <= gun.range / 2 ? 2 : gun.shots;
+      volleys.push({ shooter, gun, shots });
+      unit.hasShot = true;
+      if (gun.type === 'rapid' || gun.type === 'heavy') unit.cannotCharge = true;
+    }
+    for (const group of groupBy(volleys, v => v.shooter.weapon)) {
+      const { shooter, gun } = group[0];
+      const count = group.reduce((total, v) => total + v.shots, 0);
+      log.push(`${unit.name} → ${state.units[targetId].name}: ${group.length} firing ${shooter.weapon}, ${count} shots`);
+      const eligible = target => group.some(v =>
+        Hex.distance(v.shooter.hex, target.hex) <= v.gun.range && Hex.hasLineOfSight(state, v.shooter.hex, target.hex));
+      resolveAttacks(state, { attack: gun, count, toHit: 7 - stats(shooter).bs, source: shooter, targetId, eligible }, random, log);
+    }
+    return { state, log };
+  }
+
+  function fallBack(state, unitId, random, log) {
+    const unit = state.units[unitId];
+    const dice = [d6(random), d6(random)];
+    const distance = Math.ceil((dice[0] + dice[1]) / 2);
+    unit.fallingBack = true;
+    for (const model of living(state, unitId)) {
+      for (let step = 0; step < distance; step++) {
+        if (model.hex.row === unit.homeRow) { model.alive = false; break; }
+        const direction = Math.sign(unit.homeRow - model.hex.row);
+        const next = Hex.neighbours(model.hex).find(hex => hex.row === model.hex.row + direction &&
+          !state.models.some(m => m.alive && Hex.distance(m.hex, hex) === 0));
+        if (!next) break;
+        model.hex = next;
+      }
+    }
+    log.push(`${unit.name} falls back [${dice.join(' ')}] → ${distance} hexes.`);
+  }
+
+  function endShootingPhase(previous, random = Math.random) {
+    const state = copy(previous);
+    const log = [];
+    for (const [unitId, unit] of Object.entries(state.units)) {
+      const remaining = living(state, unitId);
+      const lost = unit.phaseStartCount - remaining.length;
+      if (!remaining.length || remaining[0].isWalker || lost < unit.phaseStartCount / 4) continue;
+      if (!leadershipTest(state, unitId, random, log)) fallBack(state, unitId, random, log);
+    }
+    return { state, log };
+  }
+
+  function charge(previous, unitId, targetId, random = Math.random, extraHexes = 0) {
+    const state = copy(previous);
+    const unit = state.units[unitId];
+    const fail = { state: previous, log: ['The charge cannot be made.'] };
+    if (unit.hasRun || unit.cannotCharge || unit.fallingBack || inCombat(state, unitId)) return fail;
+    const enemies = living(state, targetId);
+    const moved = [];
+    const waiting = living(state, unitId).sort((a, b) => gap(a, enemies) - gap(b, enemies));
+    for (const model of waiting) {
+      if (model.immobilised) continue;
+      const destination = Hex.reachableHexes(state, model.id, 3 + extraHexes, { charging: true })
+        .filter(hex => moved.length
+          ? moved.some(friend => Hex.distance(friend.hex, hex) === 1)
+          : gap({ hex }, enemies) === 1)
+        .sort((a, b) => gap({ hex: a }, enemies) - gap({ hex: b }, enemies))[0];
+      if (destination) { model.hex = destination; moved.push(model); }
+    }
+    if (!moved.length) return fail;
+    return { state, log: [`${unit.name} charges ${state.units[targetId].name}!`] };
+  }
+
+  function fight(previous, firstId, secondId, random = Math.random) {
+    const state = copy(previous);
+    const log = [];
+    const score = { [firstId]: 0, [secondId]: 0 };
+    const enemyOf = id => (id === firstId ? secondId : firstId);
+    const isEngaged = model => {
+      const enemies = living(state, enemyOf(model.unitId));
+      return enemies.length && (gap(model, enemies) === 1 || living(state, model.unitId)
+        .some(f => Hex.distance(f.hex, model.hex) === 1 && gap(f, enemies) === 1));
+    };
+    for (let initiative = 5; initiative >= 1; initiative--) {
+      const strikers = state.models.filter(m => m.alive && m.unitId in score &&
+        stats(m).i === initiative && isEngaged(m));
+      for (const group of groupBy(strikers, m => `${m.unitId} ${m.profile}`)) {
+        const striker = group[0];
+        const targetId = enemyOf(striker.unitId);
+        const enemies = living(state, targetId);
+        if (!enemies.length) continue;
+        const mine = stats(striker);
+        const theirs = stats(bodyOf(enemies)).ws;
+        const toHit = mine.ws > theirs ? 3 : theirs > mine.ws * 2 ? 5 : 4;
+        const attack = { s: mine.s, ap: striker.isWalker ? 2 : 7 };
+        const count = group.length * mine.a;
+        log.push(`Initiative ${initiative}: ${group.length} ${striker.profile} (${state.units[striker.unitId].name}), ${count} attacks`);
+        score[striker.unitId] += resolveAttacks(state, { attack, count, toHit, source: striker, targetId, isMelee: true }, random, log);
+      }
+    }
+    log.push(`Combat result: ${score[firstId]} to ${score[secondId]}.`);
+    const difference = score[firstId] - score[secondId];
+    if (!difference) return { state, log };
+    const [winnerId, loserId] = difference > 0 ? [firstId, secondId] : [secondId, firstId];
+    const losers = living(state, loserId);
+    const winners = living(state, winnerId);
+    if (!losers.length || !winners.length || losers[0].isWalker ||
+        leadershipTest(state, loserId, random, log, Math.abs(difference))) return { state, log };
+    const pursuit = d6(random) + stats(bodyOf(winners)).i;
+    const escape = d6(random) + stats(bodyOf(losers)).i;
+    log.push(`Pursuit ${pursuit} vs escape ${escape} (D6 + Initiative).`);
+    if (pursuit >= escape) {
+      losers.forEach(m => { m.alive = false; });
+      log.push(`${state.units[loserId].name} is run down.`);
+    } else fallBack(state, loserId, random, log);
+    return { state, log };
+  }
+
+  function startTurn(previous, side, random = Math.random) {
+    const state = copy(previous);
+    const log = [];
+    for (const [unitId, unit] of Object.entries(state.units)) {
+      unit.phaseStartCount = living(state, unitId).length;
+      Object.assign(unit, { hasMoved: false, hasRun: false, hasShot: false, cannotCharge: false });
+      if (unit.side !== side || !unit.fallingBack || !unit.phaseStartCount) continue;
+      if (unit.phaseStartCount >= unit.startCount / 2 && leadershipTest(state, unitId, random, log)) {
+        unit.fallingBack = false;
+        log.push(`${unit.name} regroups.`);
+      } else fallBack(state, unitId, random, log);
+    }
+    return { state, log };
+  }
+
+  const endTurn = (previous, side) => {
+    const state = copy(previous);
+    state.models.filter(m => m.side === side).forEach(m => { m.shaken = false; });
+    return state;
+  };
+
+  return { PROFILES, WEAPONS, woundTarget, shoot, endShootingPhase, charge, fight, startTurn, endTurn };
+})();
+
+if (typeof module !== 'undefined') module.exports = CombatRules;
+</script>
+<script>
+const PixelArt = (() => {
+  const PALETTE = { k: '#14141c', a: '#2f63d6', e: '#ff3b30', y: '#e8c24a', g: '#70757f', s: '#7fb03a', b: '#7a4a22', r: '#c4281c', w: '#e8e4d8', o: '#d9771f' };
+  const rows = text => text.trim().split(/\s+/);
+  const SPRITES = {
+    marine: rows(`...kkkk... ..kaaaak.. ..keaaek.. .kkkaakkk. kaakyykaak kaakaakaak .kkggggggk ..kaaaakk. ..kakkak.. .kaak.kaak .kkk...kkk`),
+    ork: rows(`....kkk... ...kssssk. ..ksesesk. ..kswswsk. .kkksssk.. ksskbbbkk. kskbbbbssk .k.kbbbkk. ...kbkbk.. ..ksk.ksk. ..kk...kk.`),
+    marineWalker: rows(`....kkkkkk.... ...kaaaaaak... .kkkaeeeeakkk. kaaaaaaaaaaaak kakkaayyaakkak kgkkaaaaaakggk kgk.kkkkkk.kgk kgk.kaaaak.kgk ....kak.kak... ...kaak.kaak.. ..kkkk..kkkk..`),
+    scrapWalker: rows(`.....kkkk..... ...kkooookk... ..kooreeroook. .koowwwwwwook. kgkooooooookgk kgkorooooorkgk kk.kooooook.kk ....kkkkkk.... ...kbk..kbk... ..kggk..kggk.. ..kkkk..kkkk..`),
+  };
+  const noise = (x, y, i) => Math.abs(Math.sin(x * 12.9898 + y * 78.233 + i * 37.719) * 43758.5453) % 1;
+
+  function block(context, x, y, width, height, colour) {
+    context.fillStyle = colour;
+    context.fillRect(Math.round(x), Math.round(y), width, height);
+  }
+
+  function turf(context, { x, y }) {
+    for (let i = 0; i < 14; i++) {
+      block(context, x - 11 + noise(x, y, i) * 22, y - 11 + noise(y, x, i) * 22, 2, 2, i % 2 ? '#5aa844' : '#2f7230');
+    }
+  }
+
+  function terrain(context, type, { x, y }) {
+    if (type === 'woods') {
+      block(context, x - 9, y - 4, 4, 10, PALETTE.b);
+      [[-12, -12, 10], [-14, -16, 14], [-12, -20, 10], [-9, -23, 4]].forEach(([dx, dy, width]) =>
+        block(context, x + dx, y + dy, width, 5, dy < -18 ? '#2e7d32' : '#14491d'));
+    }
+    if (type === 'ruins') {
+      block(context, x - 13, y - 14, 7, 20, '#9b968a');
+      block(context, x - 6, y - 6, 8, 12, '#857f73');
+      block(context, x - 11, y - 9, 3, 4, PALETTE.k);
+      block(context, x + 5, y + 5, 5, 3, '#aaa598');
+    }
+  }
+
+  function miniature(context, model, { x, y }, ring) {
+    const sprite = SPRITES[model.isWalker ? model.profile : model.side === 'orks' ? 'ork' : 'marine'];
+    const scale = model.profile === 'warboss' ? 3 : 2;
+    const radius = model.isWalker ? 15 : 11;
+    context.beginPath();
+    context.ellipse(x, y + 7, radius, radius * 0.55, 0, 0, Math.PI * 2);
+    context.fillStyle = '#20241c';
+    context.fill();
+    context.lineWidth = 3;
+    context.strokeStyle = ring;
+    context.stroke();
+    const left = x - sprite[0].length * scale / 2;
+    const top = y + 10 - sprite.length * scale;
+    sprite.forEach((line, row) => [...line].forEach((code, column) => {
+      if (code !== '.') block(context, left + column * scale, top + row * scale, scale, scale, PALETTE[code]);
+    }));
+    if (model.isLeader) block(context, x - 2, top - 5, 4, 6, model.profile === 'captain' ? PALETTE.y : PALETTE.r);
+    if (model.weapon === 'missileLauncher' || model.weapon === 'rokkit') {
+      block(context, x + 3, top + 4, 12, 5, '#3d5a3a');
+      block(context, x + 13, top + 4, 4, 5, PALETTE.r);
+    }
+    if (model.hasChoppa) block(context, x - 13, top + 6, 5, 9, '#c9ced6');
+    if (model.isWalker) {
+      const angle = model.facing * Math.PI / 3;
+      block(context, x + radius * Math.cos(angle) - 3, y + 7 + radius * 0.55 * Math.sin(angle) - 3, 6, 6, '#ffe600');
+    }
+  }
+
+  const PIPS = [[4], [0, 8], [0, 4, 8], [0, 2, 6, 8], [0, 2, 4, 6, 8], [0, 2, 3, 5, 6, 8]];
+
+  function dice(canvas, lines) {
+    const perRow = 20;
+    const groups = lines.map(line => ({
+      label: line.split('[')[0].trim(),
+      values: line.match(/\[([\d ]+)\]/)[1].split(' ').map(Number),
+      target: Number(line.match(/(\d)\+:/)?.[1] ?? 0),
+    }));
+    canvas.height = groups.reduce((total, g) => total + 16 + Math.ceil(g.values.length / perRow) * 24, 4);
+    const context = canvas.getContext('2d');
+    let top = 4;
+    for (const { label, values, target } of groups) {
+      context.fillStyle = '#fff';
+      context.font = 'bold 12px monospace';
+      context.fillText(label, 4, top + 10);
+      values.forEach((value, i) => {
+        const x = 4 + i % perRow * 24, y = top + 16 + Math.floor(i / perRow) * 24;
+        block(context, x, y, 20, 20, PALETTE.k);
+        block(context, x + 1, y + 1, 18, 18, !target || value >= target ? '#f4f1de' : '#80858e');
+        PIPS[value - 1].forEach(p => block(context, x + 4 + p % 3 * 5, y + 4 + Math.floor(p / 3) * 5, 3, 3, PALETTE.k));
+      });
+      top += 16 + Math.ceil(values.length / perRow) * 24;
+    }
+  }
+
+  return { turf, terrain, miniature, dice };
+})();
+</script>
+<script>
+const CpuPlayer = (() => {
+  const CHARGE_THREAT_RANGE = 10;
+  const nearest = (from, hexes) => [...hexes].sort((a, b) => HexRules.distance(from, a) - HexRules.distance(from, b))[0];
+  const enemiesOf = side => game.state.models.filter(m => m.alive && m.side !== side);
+  const isEngaged = unitId => living(unitId).some(m =>
+    enemiesOf(m.side).some(e => HexRules.distance(m.hex, e.hex) === 1));
+
+  function destinationFor(unitId) {
+    const models = living(unitId), leader = models[0].hex, { side } = models[0];
+    const enemy = nearest(leader, enemiesOf(side).map(m => m.hex));
+    const prefersMelee = models.some(m => m.hasChoppa);
+    if (prefersMelee && HexRules.distance(leader, enemy) <= CHARGE_THREAT_RANGE) return enemy;
+    const guarding = MARKERS.find(marker => holder(marker) === side && models.some(m => HexRules.distance(m.hex, marker) <= 1));
+    if (guarding) return null;
+    const unclaimed = MARKERS.filter(marker => holder(marker) !== side);
+    return nearest(leader, unclaimed.length ? unclaimed : MARKERS);
+  }
+
+  function shouldRun(unitId) {
+    const reach = Math.max(...living(unitId).map(m => CombatRules.WEAPONS[m.weapon].range));
+    const leader = living(unitId)[0];
+    return HexRules.distance(leader.hex, nearest(leader.hex, enemiesOf(leader.side).map(m => m.hex))) > reach + 6;
+  }
+
+  function move(unitId) {
+    const unit = game.state.units[unitId];
+    if (unit.fallingBack || isEngaged(unitId)) return false;
+    const target = destinationFor(unitId);
+    if (!target) return false;
+    const running = shouldRun(unitId);
+    const allowance = 3 + (running ? rollD3() : 0);
+    let state = structuredClone(game.state);
+    const placed = [];
+    const ordered = state.models.filter(m => m.alive && m.unitId === unitId)
+      .sort((a, b) => HexRules.distance(a.hex, target) - HexRules.distance(b.hex, target));
+    for (const model of ordered) {
+      const reachable = model.immobilised ? [model.hex] : HexRules.reachableHexes(state, model.id, allowance);
+      const open = reachable.filter(hex =>
+        !state.models.some(m => m.alive && m !== model && HexRules.distance(m.hex, hex) === 0) &&
+        (!placed.length || placed.some(other => HexRules.distance(other, hex) === 1)));
+      const best = nearest(target, open);
+      if (!best) return false;
+      model.hex = best;
+      placed.push(best);
+    }
+    if (ordered[0].isWalker) {
+      const walker = ordered[0];
+      const enemy = nearest(walker.hex, enemiesOf(walker.side).map(m => m.hex));
+      walker.facing = [0, 1, 2, 3, 4, 5].find(facing => HexRules.armourFacing({ ...walker, facing }, enemy) === 'front') ?? walker.facing;
+    }
+    Object.assign(state.units[unitId], { hasMoved: true, hasRun: running });
+    apply({ state, log: [`${unit.name} ${running ? 'runs' : 'moves'}.`] });
+    return true;
+  }
+
+  function engage(unitId) {
+    const models = living(unitId);
+    const canHurtArmour = models.some(m => m.isWalker || CombatRules.WEAPONS[m.weapon].ap <= 3);
+    const worthIt = targetId => {
+      const enemies = living(targetId);
+      if (enemies[0].isWalker && !canHurtArmour) return false;
+      return game.phase === 1 || models[0].side === 'orks' || models[0].isWalker || models.length >= enemies.length;
+    };
+    const distanceTo = targetId => HexRules.distance(models[0].hex, nearest(models[0].hex, living(targetId).map(m => m.hex)));
+    const target = Object.keys(game.state.units).filter(id => isTarget(id) && worthIt(id))
+      .sort((a, b) => distanceTo(a) - distanceTo(b))[0];
+    if (!target) return false;
+    apply(attempt(target));
+    return true;
+  }
+
+  function maybeWaaagh() {
+    if (game.side !== 'orks' || game.phase !== 2 || game.waaaghUsed) return;
+    const close = enemiesOf('marines').some(ork => enemiesOf('orks').some(marine => HexRules.distance(ork.hex, marine.hex) <= 6));
+    if (close) waaagh();
+  }
+
+  function step() {
+    game.diceFrom = game.log.length;
+    maybeWaaagh();
+    const pending = Object.keys(game.state.units).filter(id =>
+      game.state.units[id].side === game.side && living(id).length && !game.acted.has(id));
+    for (const unitId of pending) {
+      game.acted.add(unitId);
+      game.selected = unitId;
+      if (game.phase === 0 ? move(unitId) : engage(unitId)) return;
+    }
+    nextPhase();
+  }
+
+  return { step };
+})();
+</script>
+<script>
+const HEX = 16, PHASES = ['Movement', 'Shooting', 'Assault'];
+const COLOURS = { marines: '#2457c5', orks: '#5b7d22' };
+const MARKERS = [{ column: 3, row: 11 }, { column: 12, row: 11 }, { column: 21, row: 11 }];
+const LAST_TURN = 6;
+const otherSide = side => side === 'marines' ? 'orks' : 'marines';
+
+function holder(marker) {
+  const count = side => game.state.models.filter(m =>
+    m.alive && !m.isWalker && m.side === side && HexRules.distance(m.hex, marker) <= 1).length;
+  const lead = count('marines') - count('orks');
+  return lead > 0 ? 'marines' : lead < 0 ? 'orks' : null;
+}
+
+const held = side => MARKERS.filter(marker => holder(marker) === side).length;
+
+const unitsDestroyedBy = side => Object.entries(game.state.units)
+  .filter(([id, unit]) => unit.side !== side && !living(id).length).length;
+
+function tiebreak() {
+  const lead = unitsDestroyedBy('marines') - unitsDestroyedBy('orks');
+  return lead ? `${lead > 0 ? 'marines' : 'orks'} win on units destroyed (markers even).` : 'Draw: markers and units destroyed are even.';
+}
+
+function outcome() {
+  const survivor = ['marines', 'orks'].find(side => !game.state.models.some(m => m.alive && m.side !== side));
+  if (survivor) return `${survivor} win: the enemy is wiped out!`;
+  if (!game.over) return null;
+  const lead = held('marines') - held('orks');
+  return lead ? `${lead > 0 ? 'marines' : 'orks'} win ${Math.max(held('marines'), held('orks'))}–${Math.min(held('marines'), held('orks'))} on markers!` : tiebreak();
+}
+
+const CPU_DELAY_MS = 800;
+const isCpuTurn = () => game.mode === 'watch' || (game.mode !== 'hotseat' && game.mode !== game.side);
+const canvas = document.getElementById('table'), context = canvas.getContext('2d');
+const element = id => document.getElementById(id);
+let game;
+
+function newGame() {
+  const models = [], units = {}, terrain = {};
+  const squad = (unitId, name, side, row, column, roster) => {
+    units[unitId] = { name, side, startCount: roster.length, homeRow: side === 'marines' ? 23 : 0 };
+    roster.forEach(([profile, weapon, extra], i) => models.push({
+      id: `${name} ${i + 1}`, unitId, side, profile, weapon, alive: true,
+      wounds: CombatRules.PROFILES[profile].w, hex: { column: column + i % 6, row: row + Math.floor(i / 6) }, ...extra }));
+  };
+  const many = (count, entry) => Array(count).fill(entry);
+  const leader = { isLeader: true }, special = { isSpecial: true }, choppa = { hasChoppa: true };
+  squad('captain', 'Captain', 'marines', 19, 12, [['captain', 'bolter', leader]]);
+  squad('alpha', 'Squad Alpha', 'marines', 18, 4, [['sergeant', 'bolter', leader], ...many(3, ['marine', 'bolter']), ['marine', 'missileLauncher', special]]);
+  squad('beta', 'Squad Beta', 'marines', 18, 15, [['sergeant', 'bolter', leader], ...many(4, ['marine', 'bolter'])]);
+  squad('dread', 'Marine walker', 'marines', 20, 10, [['marineWalker', 'autocannon', { isWalker: true, facing: 4.5 }]]);
+  squad('warboss', 'Warboss', 'orks', 4, 12, [['warboss', 'slugga', { ...leader, ...choppa }]]);
+  squad('choppas', 'Choppa mob', 'orks', 3, 3, [['nob', 'slugga', { ...leader, ...choppa }], ...many(11, ['boy', 'slugga', choppa])]);
+  squad('shootas', 'Shoota mob', 'orks', 3, 14, [['nob', 'shoota', leader], ...many(8, ['boy', 'shoota']), ['boy', 'rokkit', special]]);
+  squad('can', 'Scrap walker', 'orks', 2, 10, [['scrapWalker', 'bigShoota', { isWalker: true, facing: 1.5 }]]);
+  for (const [type, column, row] of [['woods', 5, 11], ['ruins', 16, 12], ['woods', 17, 7], ['ruins', 6, 16]]) {
+    [[0, 0], [1, 0], [2, 0], [0, 1], [1, 1]].forEach(([dc, dr]) => terrain[`${column + dc},${row + dr}`] = type);
+  }
+  game = { state: { models, units, terrain }, turn: 1, side: 'marines', phase: 0, selected: null,
+    picked: null, pending: null, history: [], running: false, runRolls: {}, diceFrom: 0, acted: new Set(), paused: false, mode: element('mode').value || 'hotseat', waaagh: 0, waaaghUsed: false, log: ['Marines take the first turn.'] };
+  const rollD6 = () => 1 + Math.floor(Math.random() * 6);
+  let marinesRoll, orksRoll;
+  do { marinesRoll = rollD6(); orksRoll = rollD6(); } while (marinesRoll === orksRoll);
+  game.first = game.side = marinesRoll > orksRoll ? 'marines' : 'orks';
+  game.log = [`Roll-off: marines [${marinesRoll}], orks [${orksRoll}]. ${game.side} go first.`];
+  apply(CombatRules.startTurn(game.state, game.side));
+}
+
+function apply({ state, log = [] }) {
+  game.state = state;
+  game.log.push(...log);
+  render();
+}
+
+const living = unitId => game.state.models.filter(m => m.alive && m.unitId === unitId);
+const centre = ({ column, row }) => ({
+  x: HEX + Math.sqrt(3) * HEX * (column + (row & 1) / 2), y: HEX + 1.5 * HEX * row });
+const allHexes = () => Array.from({ length: 576 }, (_, i) => ({ column: i % 24, row: Math.floor(i / 24) }));
+
+function canMove(unitId) {
+  const unit = game.state.units[unitId];
+  return game.phase === 0 && unit.side === game.side && !unit.hasMoved && !unit.fallingBack;
+}
+
+const copyState = () => structuredClone(game.state);
+const remember = () => game.history.push({ state: copyState(), pending: game.pending, running: game.running });
+const runKey = unitId => `${game.turn} ${game.side} ${unitId}`;
+const allowance = unitId => 3 + (game.running ? game.runRolls[runKey(unitId)] : 0);
+
+function reachableFor(model) {
+  if (model.immobilised) return [];
+  const origin = (game.pending?.origin ?? game.state).models.find(m => m.id === model.id).hex;
+  const working = { ...game.state, models: game.state.models.map(m => m.id === model.id ? { ...m, hex: origin } : m) };
+  return HexRules.reachableHexes(working, model.id, allowance(model.unitId)).filter(hex =>
+    !working.models.some(m => m.alive && m.id !== model.id && HexRules.distance(m.hex, hex) === 0));
+}
+
+function strays(unitId) {
+  let ungrouped = living(unitId), largest = [];
+  while (ungrouped.length) {
+    const group = [ungrouped.shift()];
+    for (const member of group) {
+      const joined = ungrouped.filter(m => HexRules.distance(m.hex, member.hex) === 1);
+      group.push(...joined);
+      ungrouped = ungrouped.filter(m => !joined.includes(m));
+    }
+    if (group.length > largest.length) largest = group;
+  }
+  return living(unitId).filter(m => !largest.includes(m));
+}
+
+function moveModel(hex) {
+  const model = game.state.models.find(m => m.id === game.picked);
+  if (!model || !reachableFor(model).some(h => HexRules.distance(h, hex) === 0)) return;
+  remember();
+  game.pending ??= { unitId: model.unitId, origin: copyState() };
+  const state = copyState();
+  state.models.find(m => m.id === model.id).hex = hex;
+  apply({ state });
+}
+
+function confirmMove() {
+  const { unitId } = game.pending;
+  if (strays(unitId).length) return;
+  remember();
+  const state = copyState();
+  Object.assign(state.units[unitId], { hasMoved: true, hasRun: game.running });
+  game.pending = game.picked = null;
+  game.running = false;
+  apply({ state, log: [`${state.units[unitId].name} moves.`] });
+}
+
+function undo() {
+  const previous = game.history.pop();
+  if (!previous) return;
+  game.pending = previous.pending;
+  game.running = previous.running;
+  apply({ state: previous.state });
+}
+
+function attempt(targetId, random) {
+  const action = game.phase === 1 ? CombatRules.shoot : CombatRules.charge;
+  return action(game.state, game.selected, targetId, random, game.waaagh);
+}
+
+function isTarget(unitId) {
+  const attacker = game.state.units[game.selected];
+  if (!game.phase || !attacker || attacker.side !== game.side || game.state.units[unitId].side === game.side || !living(unitId).length) return false;
+  const trial = attempt(unitId, () => 0).state;
+  return trial !== game.state && (game.phase === 2 || trial.units[game.selected].hasShot);
+}
+
+function fightAll() {
+  const fought = new Set();
+  for (const a of game.state.models.filter(m => m.alive && m.side === game.side)) {
+    const b = game.state.models.find(m => m.alive && m.side !== a.side && HexRules.distance(a.hex, m.hex) === 1);
+    if (!a.alive || !b || fought.has(a.unitId) || fought.has(b.unitId)) continue;
+    fought.add(a.unitId).add(b.unitId);
+    apply(CombatRules.fight(game.state, a.unitId, b.unitId));
+  }
+}
+
+function nextPhase() {
+  game.diceFrom = game.log.length;
+  game.selected = game.picked = null;
+  game.running = false;
+  game.history = [];
+  game.acted = new Set();
+  if (game.phase === 1) apply(CombatRules.endShootingPhase(game.state));
+  if (game.phase < 2) game.phase++;
+  else {
+    fightAll();
+    game.state = CombatRules.endTurn(game.state, game.side);
+    game.phase = game.waaagh = 0;
+    if (game.turn === LAST_TURN && game.side !== game.first) {
+      game.over = true;
+      game.log.push(outcome());
+      return render();
+    }
+    game.side = otherSide(game.side);
+    if (game.side === game.first) game.turn++;
+    game.log.push(`Turn ${game.turn}: ${game.side}. Markers: marines ${held('marines')}, orks ${held('orks')}.`);
+    apply(CombatRules.startTurn(game.state, game.side));
+  }
+  render();
+}
+
+const rollD3 = () => 1 + Math.floor(Math.random() * 3);
+function run() {
+  if (game.running && game.pending) {
+    game.state = game.pending.origin;
+    while (game.history.pop()?.pending);
+    game.pending = null;
+  }
+  game.running = !game.running;
+  const key = runKey(game.selected);
+  if (!game.runRolls[key]) {
+    game.runRolls[key] = rollD3();
+    game.log.push(`${game.state.units[game.selected].name} run roll: D3 = ${game.runRolls[key]}`);
+  }
+  render();
+}
+function waaagh() { game.waaagh = rollD3(); game.waaaghUsed = true; game.log.push(`Waaagh! D3 = ${game.waaagh} extra charge hexes.`); render(); }
+function turnWalker() {
+  remember();
+  const state = copyState();
+  const walker = state.models.find(m => m.alive && m.unitId === game.selected);
+  walker.facing = (walker.facing + 1) % 6;
+  apply({ state });
+}
+
+canvas.onclick = event => {
+  if (outcome() || isCpuTurn()) return;
+  const logLength = game.log.length;
+  const bounds = canvas.getBoundingClientRect(), border = canvas.clientLeft || 0, scale = canvas.width / (canvas.clientWidth || bounds.width);
+  const x = (event.clientX - bounds.left - border) * scale, y = (event.clientY - bounds.top - border) * scale;
+  const gapTo = hex => Math.hypot(centre(hex).x - x, centre(hex).y - y);
+  const hex = allHexes().sort((a, b) => gapTo(a) - gapTo(b))[0];
+  const model = game.state.models.find(m => m.alive && HexRules.distance(m.hex, hex) === 0);
+  if (model && isTarget(model.unitId)) {
+    game.diceFrom = logLength;
+    return apply(attempt(model.unitId));
+  }
+  if (model) {
+    if (game.pending && model.unitId !== game.pending.unitId) return apply({ state: game.state, log: ['Confirm or undo this move first.'] });
+    if (model.unitId !== game.selected) game.running = false;
+    game.selected = model.unitId;
+    game.picked = model.id;
+    return render();
+  }
+  if (game.selected && canMove(game.selected)) moveModel(hex);
+};
+
+function drawHex(hex, fill) {
+  const { x, y } = centre(hex);
+  context.beginPath();
+  for (let corner = 0; corner < 6; corner++) {
+    const angle = Math.PI / 3 * corner - Math.PI / 6;
+    context.lineTo(x + HEX * Math.cos(angle), y + HEX * Math.sin(angle));
+  }
+  context.closePath();
+  context.fillStyle = fill;
+  context.fill();
+  context.strokeStyle = '#0003';
+  context.stroke();
+}
+
+function render() {
+  const { state, selected } = game;
+  const mover = state.models.find(m => m.id === game.picked && m.alive);
+  const reachable = new Set(mover && canMove(mover.unitId) ? reachableFor(mover).map(h => `${h.column},${h.row}`) : []);
+  const broken = selected ? strays(selected) : [];
+  const targets = new Set(Object.keys(state.units).filter(isTarget));
+  for (const hex of allHexes()) {
+    drawHex(hex, '#438f38');
+    PixelArt.turf(context, centre(hex));
+    if (reachable.has(`${hex.column},${hex.row}`)) drawHex(hex, '#fff6');
+  }
+  for (const marker of MARKERS) {
+    const colour = COLOURS[holder(marker)] ?? '#e8c24a';
+    for (const hex of [marker, ...HexRules.neighbours(marker)]) drawHex(hex, `${colour}55`);
+    const { x, y } = centre(marker);
+    context.fillStyle = '#14141c';
+    context.fillRect(x - 2, y - 18, 3, 22);
+    context.fillStyle = colour;
+    context.fillRect(x + 1, y - 18, 12, 9);
+  }
+  for (let row = 0; row < 24; row++) {
+    for (const hex of allHexes().filter(h => h.row === row)) {
+      PixelArt.terrain(context, state.terrain[`${hex.column},${row}`], centre(hex));
+    }
+    for (const model of state.models.filter(m => m.alive && m.hex.row === row)) {
+      const ring = broken.includes(model) ? '#ff00d4' : model.id === game.picked ? '#fff'
+        : model.unitId === selected ? '#ffe600' : targets.has(model.unitId) ? '#ff2d2d' : COLOURS[model.side];
+      PixelArt.miniature(context, model, centre(model.hex), ring);
+    }
+  }
+  const rolls = game.log.slice(game.diceFrom).filter(line => line.includes('['));
+  if (rolls.length) PixelArt.dice(element('dice'), rolls);
+  const result = outcome();
+  element('status').textContent = result ?? `Turn ${game.turn}/${LAST_TURN} · ${game.side} · ${PHASES[game.phase]} · Markers ${held('marines')}–${held('orks')}`;
+  element('prompt').textContent = [
+    'Tap a model, then a highlighted hex. Move each model, then confirm.',
+    'Select a unit, then tap a red-outlined enemy to fire.',
+    'Select a unit, then tap a red-outlined enemy to charge. Fights resolve when you end the turn.'][game.phase];
+  const unit = state.units[selected];
+  element('card').textContent = unit ? [unit.name, `${living(selected).length}/${unit.startCount} models`,
+    ...new Set(living(selected).map(m => {
+      const p = CombatRules.PROFILES[m.profile];
+      return `${m.profile}: WS${p.ws} BS${p.bs} S${p.s} T${p.t} W${m.wounds} I${p.i} A${p.a} Ld${p.ld} ${p.armour ? 'AV' + Object.values(p.armour).join('/') : p.save + '+'} · ${m.weapon}`;
+    })), unit.fallingBack ? 'Falling back' : '', unit.hasMoved ? 'Has moved' : ''].filter(Boolean).join('\n') : 'No unit selected.';
+  element('log').textContent = game.log.slice(-150).join('\n');
+  element('log').scrollTop = element('log').scrollHeight;
+  element('warning').textContent = broken.length ? `Illegal formation: ${broken.length} model(s) out of coherency (pink).` : '';
+  element('confirm').hidden = !game.pending;
+  element('confirm').disabled = broken.length > 0;
+  element('undo').disabled = !game.history.length;
+  element('run').textContent = game.running ? `Cancel run (+${game.runRolls[runKey(selected)]})` : 'Run';
+  element('run').hidden = !(selected && canMove(selected));
+  element('turn').hidden = !(game.phase === 0 && living(selected)[0]?.isWalker && state.units[selected].side === game.side);
+  element('waaagh').hidden = !(game.side === 'orks' && game.phase === 2 && !game.waaaghUsed);
+  element('next').textContent = game.phase === 2 ? 'End turn' : `Start ${PHASES[game.phase + 1].toLowerCase()}`;
+  element('next').disabled = Boolean(result || game.pending);
+  if (result || isCpuTurn()) {
+    ['run', 'turn', 'waaagh', 'confirm'].forEach(id => element(id).hidden = true);
+    element('undo').disabled = true;
+    element('next').disabled = true;
+  }
+  if (!result && isCpuTurn()) element('prompt').textContent = `CPU is playing the ${game.side}.`;
+  element('pause').hidden = game.mode === 'hotseat';
+  element('pause').textContent = game.paused ? 'Resume CPU' : 'Pause CPU';
+}
+
+element('dice').height = 0;
+element('next').onclick = nextPhase;
+element('run').onclick = run;
+element('confirm').onclick = confirmMove;
+element('undo').onclick = undo;
+element('turn').onclick = turnWalker;
+element('waaagh').onclick = waaagh;
+element('new').onclick = newGame;
+element('show-rules').onclick = () => element('rules').showModal();
+element('close-rules').onclick = () => element('rules').close();
+element('mode').onchange = newGame;
+element('pause').onclick = () => { game.paused = !game.paused; render(); };
+newGame();
+setInterval(() => { if (isCpuTurn() && !game.paused && !element('rules').open && !outcome()) CpuPlayer.step(); }, CPU_DELAY_MS);
+</script></body></html>
